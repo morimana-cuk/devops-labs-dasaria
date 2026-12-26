@@ -1,0 +1,58 @@
+name: Docker CI/CD
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ambil source code
+        uses: actions/checkout@v4
+
+      - name: Validasi Docker Compose
+        run: docker compose config
+
+      - name: Build image aplikasi
+        run: docker build -t devops-lab-web .
+
+      - name: Jalankan container aplikasi
+        run: docker run -d --name web-test -p 8080:80 devops-lab-web
+
+      - name: Cek aplikasi dapat diakses
+        run: curl --fail http://localhost:8080
+
+  deploy:
+    needs: test
+    runs-on: [self-hosted, Linux, X64]
+
+    steps:
+      - name: Ambil source code
+        uses: actions/checkout@v4
+
+      - name: Deploy aplikasi ke Docker lokal
+        run: docker compose -p lab-04-cicd up --build -d --remove-orphans
+
+      - name: Tunggu aplikasi siap
+        run: |
+          for attempt in {1..15}; do
+            if curl --fail --silent --show-error http://localhost:8080; then
+              exit 0
+            fi
+
+            echo "Aplikasi belum siap ($attempt/15), mencoba lagi..."
+            sleep 2
+          done
+
+          exit 1
+
+      - name: Tampilkan log jika deploy gagal
+        if: failure()
+        run: |
+          docker compose -p lab-04-cicd ps
+          docker compose -p lab-04-cicd logs --tail=100
